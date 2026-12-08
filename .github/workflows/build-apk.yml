@@ -42,21 +42,22 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Cache debug keystore for consistent updates
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
-
       - name: Decode optional Release Keystore
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
         run: |
+          IS_RELEASE=false
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then IS_RELEASE=true; fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.create_release }}" = "true" ]; then IS_RELEASE=true; fi
+
           if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
             echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > app/release-keystore.jks
             echo "SIGNING_KEYSTORE_PATH=$GITHUB_WORKSPACE/app/release-keystore.jks" >> $GITHUB_ENV
+          elif [ "$IS_RELEASE" = "true" ]; then
+            echo "::error::未配置签名 Secret（SIGNING_KEYSTORE_BASE64 等），拒绝发布随机签名的安装包，否则手机无法覆盖更新。"
+            exit 1
           else
-            echo "No custom keystore configured; Release APK will use debug signing for direct installation."
+            echo "::warning::未配置签名 Secret，本次仅生成随机 debug 签名的测试包（不会发布到 Releases，不能覆盖安装正式版）。"
           fi
 
       - name: Run unit tests & build Release APK
