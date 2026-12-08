@@ -113,7 +113,7 @@ class AdMatcherTest {
                 name = "红果上滑跳过",
                 packageName = "com.phoenix.read",
                 matchType = MatchType.TEXT_REGEX,
-                pattern = "^(上滑|向上滑动)(继续观看|跳过广告|看下一集|领金币|查看下一集)?$",
+                pattern = "^(上滑|上划|向上滑动?)\\s*(继续观看短剧|继续观看|继续看短剧|继续看剧|即可继续观看|跳过广告|看下一集|查看下一集|领金币)?\\s*[>》︿^⌃]?$",
                 action = RuleAction.SWIPE_UP
             ),
             AdRule(
@@ -131,6 +131,14 @@ class AdMatcherTest {
         val swipeMatch = matcher.matchNode("com.phoenix.read", wideSwipeHint, hongguoRules)
         assertNotNull(swipeMatch)
         assertEquals(RuleAction.SWIPE_UP, swipeMatch?.rule?.action)
+
+        // 红果 2026-12 实际文案「上滑继续观看短剧」
+        val realHint = sampleNode(text = "上滑继续观看短剧", width = 600, height = 80)
+        assertEquals(RuleAction.SWIPE_UP, matcher.matchNode("com.phoenix.read", realHint, hongguoRules)?.rule?.action)
+
+        // 倒计时未结束时（如「6s后上滑继续观看短剧」）不应触发
+        val countdownHint = sampleNode(text = "6s后上滑继续观看短剧", width = 600, height = 80)
+        assertNull(matcher.matchNode("com.phoenix.read", countdownHint, hongguoRules))
 
         // 退出广告确认弹窗
         val leaveBtn = sampleNode(text = "残忍离开", width = 240, height = 90)

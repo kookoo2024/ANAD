@@ -263,13 +263,14 @@ class AdSkipAccessibilityService : AccessibilityService() {
     private fun performSwipeUp(screenWidth: Int, screenHeight: Int): Boolean {
         if (screenWidth <= 0 || screenHeight <= 0) return false
         val startX = screenWidth * 0.5f
-        val startY = screenHeight * 0.76f
-        val endY = screenHeight * 0.24f
+        // 从底部提示条附近起手，避开中部商品卡片/按钮，防止误触广告
+        val startY = screenHeight * 0.86f
+        val endY = screenHeight * 0.30f
         val path = Path().apply {
             moveTo(startX, startY)
             lineTo(startX, endY)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 220L)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 280L)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, null, null)
     }
@@ -364,7 +365,7 @@ class AdSkipAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val CONTENT_SCAN_THROTTLE_MS = 120L
-        private const val MAX_SCAN_NODES = 220
+        private const val MAX_SCAN_NODES = 800
         private const val MAX_SCAN_DEPTH = 24
         private const val MAX_PARENT_HOPS = 3
 

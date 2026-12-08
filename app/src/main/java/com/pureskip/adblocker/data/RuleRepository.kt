@@ -35,7 +35,7 @@ object RuleRepository {
     private const val KEY_UPDATE_MIRROR = "update_mirror_prefix"
     private const val KEY_BUILTIN_VERSION = "builtin_rules_version"
 
-    private const val BUILTIN_RULES_VERSION = 2
+    private const val BUILTIN_RULES_VERSION = 3
     private const val MAX_LOG_SIZE = 100
 
     private lateinit var prefs: SharedPreferences
@@ -306,17 +306,16 @@ object RuleRepository {
         val savedVer = prefs.getInt(KEY_BUILTIN_VERSION, 1)
         if (savedVer >= BUILTIN_RULES_VERSION) return
 
-        val existingIds = rulesCache.map { it.id }.toHashSet()
-        val missing = defaultBuiltInRules().filter { it.id !in existingIds }
-        if (missing.isNotEmpty()) {
-            val userRules = rulesCache.filter { !it.builtIn }
-            val existingBuiltIns = rulesCache.filter { it.builtIn }
-            rulesCache.clear()
-            rulesCache.addAll(userRules)
-            rulesCache.addAll(missing)
-            rulesCache.addAll(existingBuiltIns)
-            saveRules()
+        // 用最新内置规则定义整体替换旧内置规则（修正旧版正则），仅保留用户的启停状态
+        val enabledById = rulesCache.filter { it.builtIn }.associate { it.id to it.enabled }
+        val userRules = rulesCache.filter { !it.builtIn }
+        val refreshedBuiltIns = defaultBuiltInRules().map { def ->
+            enabledById[def.id]?.let { def.copy(enabled = it) } ?: def
         }
+        rulesCache.clear()
+        rulesCache.addAll(userRules)
+        rulesCache.addAll(refreshedBuiltIns)
+        saveRules()
         prefs.edit().putInt(KEY_BUILTIN_VERSION, BUILTIN_RULES_VERSION).apply()
     }
 
@@ -434,7 +433,7 @@ object RuleRepository {
             name = "红果免费短剧 · 上滑跳过穿插广告",
             packageName = "com.phoenix.read",
             matchType = MatchType.TEXT_REGEX,
-            pattern = "^(上滑|向上滑动)(继续观看|跳过广告|看下一集|领金币|查看下一集)?$",
+            pattern = "^(上滑|上划|向上滑动?)\\s*(继续观看短剧|继续观看|继续看短剧|继续看剧|即可继续观看|跳过广告|看下一集|查看下一集|领金币)?\\s*[>》︿^⌃]?$",
             enabled = true,
             builtIn = true,
             action = RuleAction.SWIPE_UP
