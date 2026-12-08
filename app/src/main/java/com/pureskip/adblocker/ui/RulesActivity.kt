@@ -13,7 +13,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.pureskip.adblocker.R
-import com.pureskip.adblocker.R
 import com.pureskip.adblocker.data.RuleRepository
 import com.pureskip.adblocker.databinding.ActivityRulesBinding
 import com.pureskip.adblocker.databinding.ItemRuleBinding
