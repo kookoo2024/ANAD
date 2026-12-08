@@ -30,6 +30,8 @@ object RuleRepository {
     private const val KEY_GESTURE_FALLBACK = "gesture_fallback_enabled"
     private const val KEY_FLOATING_INSPECTOR = "floating_inspector_enabled"
     private const val KEY_POPUP_ENHANCED = "popup_enhanced_enabled"
+    private const val KEY_AUTO_UPDATE = "auto_check_update_enabled"
+    private const val KEY_UPDATE_MIRROR = "update_mirror_prefix"
 
     private const val MAX_LOG_SIZE = 100
 
@@ -91,6 +93,20 @@ object RuleRepository {
         get() = prefs.getBoolean(KEY_POPUP_ENHANCED, true)
         set(value) {
             prefs.edit().putBoolean(KEY_POPUP_ENHANCED, value).apply()
+            notifyChanged()
+        }
+
+    var isAutoCheckUpdateEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_UPDATE, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_AUTO_UPDATE, value).apply()
+            notifyChanged()
+        }
+
+    var updateMirrorPrefix: String
+        get() = prefs.getString(KEY_UPDATE_MIRROR, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_UPDATE_MIRROR, value.trim()).apply()
             notifyChanged()
         }
 

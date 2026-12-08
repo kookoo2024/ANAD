@@ -15,7 +15,11 @@ on:
         description: 'Release 版本号标签（仅手动发布时生效）'
         required: false
         type: string
-        default: 'v1.0.0'
+        default: 'v1.0.1'
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -37,6 +41,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+
+      - name: Cache debug keystore for consistent updates
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
 
       - name: Decode optional Release Keystore
         env:
@@ -64,7 +74,7 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             TAG_NAME="${{ github.event.inputs.release_tag }}"
           elif [[ "${GITHUB_REF}" != refs/tags/* ]]; then
-            TAG_NAME="v1.0.0-${GITHUB_RUN_NUMBER}"
+            TAG_NAME="v1.0.1-${GITHUB_RUN_NUMBER}"
           fi
           APK_OUT="dist/PureSkip-${TAG_NAME}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK_OUT"
@@ -85,5 +95,5 @@ jobs:
           name: "净视跳广告 ${{ steps.apk.outputs.tag_name }}"
           body: |
             自动编译生成的 Android 安装包，手机浏览器下载后直接点击安装即可。
-            安装后打开应用并按引导开启“无障碍服务”即可生效。
+            支持应用内自动检测 GitHub Releases 新版本并在线下载升级。
           files: ${{ steps.apk.outputs.apk_path }}
