@@ -49,7 +49,19 @@ class SetupGuide(private val activity: AppCompatActivity, private val isEnabled:
                     "③ 按返回键回到这里\n\n" +
                     "回来后会自动检测，后面的设置我会一步步带你完成。"
             )
-            .setPositiveButton("开始") { _, _ -> openAccessibility() }
+            .setPositiveButton("开始") { _, _ ->
+                if (isXiaomi() && !prefs.getBoolean("restricted_done", false)) {
+                    prefs.edit().putBoolean("restricted_done", true).apply()
+                    MaterialAlertDialogBuilder(activity)
+                        .setTitle("第 1 步：解除小米的限制")
+                        .setMessage("小米/红米会拦截非商店安装的应用。\n\n马上打开权限页，点右上角「⋮」→「允许应用获取权限」，然后按返回键，会自动进入第 2 步。")
+                        .setPositiveButton("去解除") { _, _ -> openRestrictedSettings() }
+                        .setNegativeButton("已经解除过", { _, _ -> openAccessibility() })
+                        .show()
+                } else {
+                    openAccessibility()
+                }
+            }
             .setNegativeButton("取消", null)
             .show()
     }
@@ -88,7 +100,11 @@ class SetupGuide(private val activity: AppCompatActivity, private val isEnabled:
         val needRestricted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         val msg = buildString {
             append("还没有开启成功。\n\n")
-            if (needRestricted) {
+            if (isXiaomi()) {
+                append("如果提示「已拒绝此应用获取敏感权限」或开关是灰的，这是小米对非商店安装应用的保护，解除一次即可：\n\n")
+                append("点「解除限制」→ 在打开的权限页点右上角「⋮」→「允许应用获取权限」→ 按返回键，会自动带你回去开开关。\n\n")
+                append("如果只是没找到，点「再试一次」。")
+            } else if (needRestricted) {
                 append("如果开关是灰色的、点不动，或提示「受限制的设置」，这是系统对非应用商店安装的保护，需要先解除一次：\n\n")
                 append("点「解除限制」→ 在打开的页面点右上角「⋮」→「允许受限制的设置」→ 验证后按返回键。\n\n")
                 append("如果只是没找到，点「再试一次」。")
@@ -101,7 +117,7 @@ class SetupGuide(private val activity: AppCompatActivity, private val isEnabled:
             .setMessage(msg)
             .setPositiveButton("再试一次") { _, _ -> openAccessibility() }
             .setNegativeButton("取消", null)
-        if (needRestricted) {
+        if (needRestricted || isXiaomi()) {
             builder.setNeutralButton("解除限制") { _, _ -> openRestrictedSettings() }
         }
         builder.show()
@@ -137,8 +153,27 @@ class SetupGuide(private val activity: AppCompatActivity, private val isEnabled:
         )
     }
 
+    private fun isXiaomi(): Boolean {
+        val b = (Build.MANUFACTURER + " " + Build.BRAND).lowercase()
+        return b.contains("xiaomi") || b.contains("redmi") || b.contains("poco")
+    }
+
     private fun openRestrictedSettings() {
         pending = Pending.RESTRICTED
+        if (isXiaomi()) {
+            // 小米/红米 HyperOS：直接打开本应用「权限管理」页，右上角 ⋮ → 允许应用获取权限
+            val miui = Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                putExtra("extra_pkgname", activity.packageName)
+            }
+            val miuiExplicit = Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                putExtra("extra_pkgname", activity.packageName)
+            }
+            if (tryStart(miuiExplicit) || tryStart(miui)) {
+                toastLong("点右上角「⋮」→「允许应用获取权限」，然后按返回键")
+                return
+            }
+        }
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))
         if (tryStart(intent)) {
             toastLong("点右上角「⋮」→「允许受限制的设置」，完成后按返回键")
