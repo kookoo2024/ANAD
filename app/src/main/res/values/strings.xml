@@ -11,9 +11,9 @@
     <string name="status_running">防护已开启</string>
     <string name="status_running_desc">正在自动监测开屏广告与视频弹窗，发现“跳过 / 关闭”按钮后即时点击。</string>
     <string name="status_stopped">防护未开启</string>
-    <string name="status_stopped_desc">请点击下方按钮前往系统“无障碍设置”开启本服务，即可自动跳过广告。</string>
+    <string name="status_stopped_desc">点下面按钮，跟着提示操作，约 10 秒完成，之后广告会自动跳过。</string>
 
-    <string name="btn_open_accessibility">前往开启无障碍服务</string>
+    <string name="btn_open_accessibility">一键开启</string>
     <string name="btn_accessibility_settings">无障碍设置</string>
     <string name="btn_add_rule">新增规则</string>
     <string name="btn_clear_logs">清空记录</string>

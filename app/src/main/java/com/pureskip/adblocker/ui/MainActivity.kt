@@ -29,6 +29,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var pendingInstallApk: File? = null
     private var autoCheckedOnce = false
+    private lateinit var setupGuide: SetupGuide
 
     private val repoListener: () -> Unit = {
         runOnUiThread { renderStatsAndSwitches() }
@@ -44,9 +45,15 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         RuleRepository.init(this)
+        setupGuide = SetupGuide(this) { isAccessibilityEnabled() }
         bindActions()
         renderStatsAndSwitches()
         renderServiceStatus()
+
+        // 首次打开且未开启时，自动弹出一键开启向导，无需用户自己找按钮
+        if (savedInstanceState == null && !isAccessibilityEnabled()) {
+            binding.root.post { setupGuide.start() }
+        }
 
         if (!autoCheckedOnce && RuleRepository.isAutoCheckUpdateEnabled) {
             autoCheckedOnce = true
@@ -64,6 +71,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         renderServiceStatus()
         renderStatsAndSwitches()
+        setupGuide.onResume()
 
         // 若用户刚从“允许安装未知应用”授权页面返回，自动继续安装已下载的更新包
         pendingInstallApk?.let { file ->
@@ -82,7 +90,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindActions() {
         binding.btnAccessibility.setOnClickListener {
-            openAccessibilitySettings()
+            if (isAccessibilityEnabled()) openAccessibilitySettings() else setupGuide.start()
+        }
+        binding.cardStatus.setOnClickListener {
+            if (!isAccessibilityEnabled()) setupGuide.start()
         }
 
         binding.cardTodayStats.setOnClickListener {

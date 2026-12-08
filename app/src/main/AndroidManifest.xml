@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 8.0+ 应用内调起系统安装器覆盖安装更新包 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 一键向导：申请忽略电池优化，防止系统省电杀掉跳广告服务 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- 仅查询带桌面入口的已安装应用，用于白名单展示与包名过滤 -->
     <queries>
