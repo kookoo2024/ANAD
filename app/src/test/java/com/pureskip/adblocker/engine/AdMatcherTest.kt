@@ -113,7 +113,7 @@ class AdMatcherTest {
                 name = "红果上滑跳过",
                 packageName = "com.phoenix.read",
                 matchType = MatchType.TEXT_REGEX,
-                pattern = "^(上滑|上划|向上滑动?)\\s*(继续观看短剧|继续观看|继续看短剧|继续看剧|即可继续观看|跳过广告|看下一集|查看下一集|领金币)?\\s*[>》︿^⌃]?$",
+                pattern = "^(?!.*\\d+\\s*(s|秒|S)).*(上滑|上划|向上滑|往上滑).*(继续|观看|看剧|短剧|跳过|下一集|领金币).*$",
                 action = RuleAction.SWIPE_UP
             ),
             AdRule(
@@ -139,6 +139,15 @@ class AdMatcherTest {
         // 倒计时未结束时（如「6s后上滑继续观看短剧」）不应触发
         val countdownHint = sampleNode(text = "6s后上滑继续观看短剧", width = 600, height = 80)
         assertNull(matcher.matchNode("com.phoenix.read", countdownHint, hongguoRules))
+
+        // 模糊匹配：文案变体也能命中
+        listOf("上滑 继续观看短剧 ︿", "广告结束，上滑继续看剧", "向上滑动跳过", "上划继续观看").forEach { t ->
+            assertEquals(t, RuleAction.SWIPE_UP, matcher.matchNode("com.phoenix.read", sampleNode(text = t, width = 600, height = 80), hongguoRules)?.rule?.action)
+        }
+        // 倒计时变体不触发
+        listOf("5秒后可上滑继续观看", "上滑继续观看 3s").forEach { t ->
+            assertNull(t, matcher.matchNode("com.phoenix.read", sampleNode(text = t, width = 600, height = 80), hongguoRules))
+        }
 
         // 退出广告确认弹窗
         val leaveBtn = sampleNode(text = "残忍离开", width = 240, height = 90)

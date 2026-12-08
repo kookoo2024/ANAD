@@ -35,7 +35,7 @@ object RuleRepository {
     private const val KEY_UPDATE_MIRROR = "update_mirror_prefix"
     private const val KEY_BUILTIN_VERSION = "builtin_rules_version"
 
-    private const val BUILTIN_RULES_VERSION = 3
+    private const val BUILTIN_RULES_VERSION = 4
     private const val MAX_LOG_SIZE = 100
 
     private lateinit var prefs: SharedPreferences
@@ -433,7 +433,7 @@ object RuleRepository {
             name = "红果免费短剧 · 上滑跳过穿插广告",
             packageName = "com.phoenix.read",
             matchType = MatchType.TEXT_REGEX,
-            pattern = "^(上滑|上划|向上滑动?)\\s*(继续观看短剧|继续观看|继续看短剧|继续看剧|即可继续观看|跳过广告|看下一集|查看下一集|领金币)?\\s*[>》︿^⌃]?$",
+            pattern = "^(?!.*\\d+\\s*(s|秒|S)).*(上滑|上划|向上滑|往上滑).*(继续|观看|看剧|短剧|跳过|下一集|领金币).*$",
             enabled = true,
             builtIn = true,
             action = RuleAction.SWIPE_UP
