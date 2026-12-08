@@ -32,6 +32,8 @@ class SetupGuide(private val activity: AppCompatActivity, private val isEnabled:
     private var failedAttempts = 0
     private val handler = Handler(Looper.getMainLooper())
 
+    private val guide = BrandGuide.current()
+
     private val prefs by lazy { activity.getSharedPreferences("setup_guide", Context.MODE_PRIVATE) }
 
     /** 用户点「一键开启」 */
@@ -45,6 +47,7 @@ class SetupGuide(private val activity: AppCompatActivity, private val isEnabled:
             .setMessage(
                 "马上为你打开系统开关页面，你只需要：\n\n" +
                     "① 找到「净视跳广告」并点开\n" +
+                    "   （${guide.brandName}：${guide.accessibilityPath}）\n" +
                     "② 打开开关 → 点「允许 / 确定」\n" +
                     "③ 按返回键回到这里\n\n" +
                     "回来后会自动检测，后面的设置我会一步步带你完成。"
@@ -97,30 +100,17 @@ class SetupGuide(private val activity: AppCompatActivity, private val isEnabled:
     }
 
     private fun showNotEnabledHelp() {
-        val needRestricted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        val msg = buildString {
-            append("还没有开启成功。\n\n")
-            if (isXiaomi()) {
-                append("如果提示「已拒绝此应用获取敏感权限」或开关是灰的，这是小米对非商店安装应用的保护，解除一次即可：\n\n")
-                append("点「解除限制」→ 在打开的权限页点右上角「⋮」→「允许应用获取权限」→ 按返回键，会自动带你回去开开关。\n\n")
-                append("如果只是没找到，点「再试一次」。")
-            } else if (needRestricted) {
-                append("如果开关是灰色的、点不动，或提示「受限制的设置」，这是系统对非应用商店安装的保护，需要先解除一次：\n\n")
-                append("点「解除限制」→ 在打开的页面点右上角「⋮」→「允许受限制的设置」→ 验证后按返回键。\n\n")
-                append("如果只是没找到，点「再试一次」。")
-            } else {
-                append("请在列表里找到「净视跳广告」，打开开关并确认。")
-            }
-        }
-        val builder = MaterialAlertDialogBuilder(activity)
+        val msg = "还没有开启成功。识别到你的手机是「${guide.brandName}」。\n\n" +
+            "① 如果开关是灰的、点不动，或提示「受限制 / 已拒绝敏感权限」，先解除一次：\n${guide.restrictedFix}\n\n" +
+            "② 再打开无障碍开关：\n${guide.accessibilityPath}\n\n" +
+            "点「解除限制」我帮你打开第①步的页面；点「再试一次」打开第②步。"
+        MaterialAlertDialogBuilder(activity)
             .setTitle("差一步")
             .setMessage(msg)
             .setPositiveButton("再试一次") { _, _ -> openAccessibility() }
+            .setNeutralButton("解除限制") { _, _ -> openRestrictedSettings() }
             .setNegativeButton("取消", null)
-        if (needRestricted || isXiaomi()) {
-            builder.setNeutralButton("解除限制") { _, _ -> openRestrictedSettings() }
-        }
-        builder.show()
+            .show()
     }
 
     private fun openAccessibility() {
@@ -153,10 +143,7 @@ class SetupGuide(private val activity: AppCompatActivity, private val isEnabled:
         )
     }
 
-    private fun isXiaomi(): Boolean {
-        val b = (Build.MANUFACTURER + " " + Build.BRAND).lowercase()
-        return b.contains("xiaomi") || b.contains("redmi") || b.contains("poco")
-    }
+    private fun isXiaomi(): Boolean = guide.isXiaomi
 
     private fun openRestrictedSettings() {
         pending = Pending.RESTRICTED
@@ -176,7 +163,7 @@ class SetupGuide(private val activity: AppCompatActivity, private val isEnabled:
         }
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))
         if (tryStart(intent)) {
-            toastLong("点右上角「⋮」→「允许受限制的设置」，完成后按返回键")
+            toastLong("点右上角「⋮」→「允许受限制的设置」，完成后按返回键（没有这个选项就直接按返回）")
         } else {
             pending = Pending.NONE
         }
@@ -214,7 +201,7 @@ class SetupGuide(private val activity: AppCompatActivity, private val isEnabled:
         }
         MaterialAlertDialogBuilder(activity)
             .setTitle("最后一步：允许自启动")
-            .setMessage("${Build.MANUFACTURER} 手机需要允许自启动，重启手机后才能继续自动跳广告。\n\n在打开的页面里找到「净视跳广告」，打开开关，然后按返回键。")
+            .setMessage("${guide.brandName} 手机需要允许自启动，重启手机后才能继续自动跳广告。\n\n在打开的页面里找到「净视跳广告」，打开开关，然后按返回键。")
             .setPositiveButton("去开启") { _, _ ->
                 prefs.edit().putBoolean("autostart_asked", true).apply()
                 pending = Pending.AUTOSTART
@@ -236,7 +223,7 @@ class SetupGuide(private val activity: AppCompatActivity, private val isEnabled:
         if (activity.isFinishing || activity.isDestroyed) return
         MaterialAlertDialogBuilder(activity)
             .setTitle("🎉 全部设置完成")
-            .setMessage("现在去看短剧吧。遇到广告会自动跳过或自动上滑，首页的「今日已跳过」数字会随之增加。")
+            .setMessage("现在去看短剧吧。遇到广告会自动跳过或自动上滑，首页的「今日已跳过」数字会随之增加。\n\n如果过段时间失效，多半是被系统清理了：${guide.keepAlive}；并在最近任务里把本应用下拉加锁。")
             .setPositiveButton("知道了", null)
             .show()
     }
