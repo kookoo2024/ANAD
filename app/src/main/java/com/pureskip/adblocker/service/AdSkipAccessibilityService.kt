@@ -14,6 +14,7 @@ import com.pureskip.adblocker.engine.AdMatcher
 import com.pureskip.adblocker.engine.NodeFeature
 import com.pureskip.adblocker.model.AdRule
 import com.pureskip.adblocker.model.NodeSnapshot
+import com.pureskip.adblocker.model.RuleAction
 import java.util.ArrayDeque
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -137,8 +138,11 @@ class AdSkipAccessibilityService : AccessibilityService() {
                 val matched = evaluateNode(node, activePkg, rules, screenWidth, screenHeight, now)
                 if (matched != null) {
                     val (rule, label) = matched
-                    val clicked = performSafeClick(node, rule, screenWidth, screenHeight, nodesToRecycle)
-                    if (clicked) {
+                    val executed = when (rule.action) {
+                        RuleAction.CLICK -> performSafeClick(node, rule, screenWidth, screenHeight, nodesToRecycle)
+                        RuleAction.SWIPE_UP -> performSwipeUp(screenWidth, screenHeight)
+                    }
+                    if (executed) {
                         matcher.markTriggered(activePkg, rule.id, now)
                         val appName = resolveAppName(activePkg)
                         RuleRepository.recordSkip(
@@ -249,6 +253,23 @@ class AdSkipAccessibilityService : AccessibilityService() {
     private fun tapByGesture(x: Float, y: Float): Boolean {
         val path = Path().apply { moveTo(x, y) }
         val stroke = GestureDescription.StrokeDescription(path, 0L, 45L)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    /**
+     * 模拟从下往上的快速滑动，用于关闭“上滑继续观看 / 上滑跳过”穿插广告。
+     */
+    private fun performSwipeUp(screenWidth: Int, screenHeight: Int): Boolean {
+        if (screenWidth <= 0 || screenHeight <= 0) return false
+        val startX = screenWidth * 0.5f
+        val startY = screenHeight * 0.76f
+        val endY = screenHeight * 0.24f
+        val path = Path().apply {
+            moveTo(startX, startY)
+            lineTo(startX, endY)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 220L)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, null, null)
     }

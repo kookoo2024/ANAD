@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.pureskip.adblocker.model.AdRule
 import com.pureskip.adblocker.model.MatchType
+import com.pureskip.adblocker.model.RuleAction
 import com.pureskip.adblocker.model.SkipRecord
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,7 +33,9 @@ object RuleRepository {
     private const val KEY_POPUP_ENHANCED = "popup_enhanced_enabled"
     private const val KEY_AUTO_UPDATE = "auto_check_update_enabled"
     private const val KEY_UPDATE_MIRROR = "update_mirror_prefix"
+    private const val KEY_BUILTIN_VERSION = "builtin_rules_version"
 
+    private const val BUILTIN_RULES_VERSION = 2
     private const val MAX_LOG_SIZE = 100
 
     private lateinit var prefs: SharedPreferences
@@ -259,6 +262,7 @@ object RuleRepository {
         rulesCache.clear()
         if (raw.isNullOrBlank()) {
             rulesCache.addAll(defaultBuiltInRules())
+            prefs.edit().putInt(KEY_BUILTIN_VERSION, BUILTIN_RULES_VERSION).apply()
             saveRules()
             return
         }
@@ -269,6 +273,9 @@ object RuleRepository {
                 val matchType = runCatching {
                     MatchType.valueOf(obj.getString("matchType"))
                 }.getOrDefault(MatchType.TEXT_REGEX)
+                val action = runCatching {
+                    RuleAction.valueOf(obj.optString("action", RuleAction.CLICK.name))
+                }.getOrDefault(RuleAction.CLICK)
                 rulesCache.add(
                     AdRule(
                         id = obj.getString("id"),
@@ -278,15 +285,39 @@ object RuleRepository {
                         pattern = obj.getString("pattern"),
                         enabled = obj.optBoolean("enabled", true),
                         builtIn = obj.optBoolean("builtIn", false),
-                        useGestureFallback = obj.optBoolean("useGestureFallback", true)
+                        useGestureFallback = obj.optBoolean("useGestureFallback", true),
+                        action = action
                     )
                 )
             }
+            mergeNewBuiltInRulesIfNeeded()
         }.onFailure {
             rulesCache.clear()
             rulesCache.addAll(defaultBuiltInRules())
+            prefs.edit().putInt(KEY_BUILTIN_VERSION, BUILTIN_RULES_VERSION).apply()
             saveRules()
         }
+    }
+
+    /**
+     * 版本升级时自动增量合并新增的内置规则（保留用户已有启停状态与自定义规则）。
+     */
+    private fun mergeNewBuiltInRulesIfNeeded() {
+        val savedVer = prefs.getInt(KEY_BUILTIN_VERSION, 1)
+        if (savedVer >= BUILTIN_RULES_VERSION) return
+
+        val existingIds = rulesCache.map { it.id }.toHashSet()
+        val missing = defaultBuiltInRules().filter { it.id !in existingIds }
+        if (missing.isNotEmpty()) {
+            val userRules = rulesCache.filter { !it.builtIn }
+            val existingBuiltIns = rulesCache.filter { it.builtIn }
+            rulesCache.clear()
+            rulesCache.addAll(userRules)
+            rulesCache.addAll(missing)
+            rulesCache.addAll(existingBuiltIns)
+            saveRules()
+        }
+        prefs.edit().putInt(KEY_BUILTIN_VERSION, BUILTIN_RULES_VERSION).apply()
     }
 
     private fun saveRules() {
@@ -302,6 +333,7 @@ object RuleRepository {
                     put("enabled", rule.enabled)
                     put("builtIn", rule.builtIn)
                     put("useGestureFallback", rule.useGestureFallback)
+                    put("action", rule.action.name)
                 }
             )
         }
@@ -369,6 +401,45 @@ object RuleRepository {
      * 内置规则：涵盖开屏倒计时跳过与刷视频常见广告/打扰弹窗关闭。
      */
     fun defaultBuiltInRules(): List<AdRule> = listOf(
+        // 红果免费短剧（com.phoenix.read）专项规则
+        AdRule(
+            id = "builtin_hongguo_skip_btn",
+            name = "红果免费短剧 · 跳过/关闭广告按钮",
+            packageName = "com.phoenix.read",
+            matchType = MatchType.TEXT_REGEX,
+            pattern = "^(\\d+\\s*[s秒]?\\s*)?(跳过|跳过广告|关闭广告|点击跳过|跳过此广告|继续看剧)(\\s*\\d+\\s*[s秒]?)?$",
+            enabled = true,
+            builtIn = true
+        ),
+        AdRule(
+            id = "builtin_hongguo_close_text",
+            name = "红果免费短剧 · 退出/不感兴趣弹窗",
+            packageName = "com.phoenix.read",
+            matchType = MatchType.TEXT_REGEX,
+            pattern = "^(关闭|不感兴趣|残忍离开|直接退出|放弃奖励|坚持退出|暂不领取)$",
+            enabled = true,
+            builtIn = true
+        ),
+        AdRule(
+            id = "builtin_hongguo_close_desc",
+            name = "红果免费短剧 · 图标关闭按钮描述",
+            packageName = "com.phoenix.read",
+            matchType = MatchType.CONTENT_DESC,
+            pattern = "^(关闭|关闭广告|跳过|跳过广告|close|skip)$",
+            enabled = true,
+            builtIn = true
+        ),
+        AdRule(
+            id = "builtin_hongguo_swipe_up",
+            name = "红果免费短剧 · 上滑跳过穿插广告",
+            packageName = "com.phoenix.read",
+            matchType = MatchType.TEXT_REGEX,
+            pattern = "^(上滑|向上滑动)(继续观看|跳过广告|看下一集|领金币|查看下一集)?$",
+            enabled = true,
+            builtIn = true,
+            action = RuleAction.SWIPE_UP
+        ),
+        // 通用开屏与常用视频应用规则
         AdRule(
             id = "builtin_splash_skip_zh",
             name = "通用开屏「跳过」",

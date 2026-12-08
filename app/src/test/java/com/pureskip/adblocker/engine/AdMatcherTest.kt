@@ -2,6 +2,7 @@ package com.pureskip.adblocker.engine
 
 import com.pureskip.adblocker.model.AdRule
 import com.pureskip.adblocker.model.MatchType
+import com.pureskip.adblocker.model.RuleAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -101,5 +102,43 @@ class AdMatcherTest {
         assertNull(matcher.matchNode("com.demo.video", node, defaultRules, nowMs = 1500L))
         // 超过冷却期后恢复
         assertNotNull(matcher.matchNode("com.demo.video", node, defaultRules, nowMs = 2300L))
+    }
+
+    @Test
+    fun matchesHongguoSwipeUpAndCloseRules() {
+        val matcher = AdMatcher()
+        val hongguoRules = listOf(
+            AdRule(
+                id = "hg_swipe",
+                name = "红果上滑跳过",
+                packageName = "com.phoenix.read",
+                matchType = MatchType.TEXT_REGEX,
+                pattern = "^(上滑|向上滑动)(继续观看|跳过广告|看下一集|领金币|查看下一集)?$",
+                action = RuleAction.SWIPE_UP
+            ),
+            AdRule(
+                id = "hg_close",
+                name = "红果关闭弹窗",
+                packageName = "com.phoenix.read",
+                matchType = MatchType.TEXT_REGEX,
+                pattern = "^(关闭|不感兴趣|残忍离开|直接退出|放弃奖励|坚持退出|暂不领取)$",
+                action = RuleAction.CLICK
+            )
+        )
+
+        // 横向宽条“上滑继续观看”也应被 SWIPE_UP 命中
+        val wideSwipeHint = sampleNode(text = "上滑继续观看", width = 900, height = 100)
+        val swipeMatch = matcher.matchNode("com.phoenix.read", wideSwipeHint, hongguoRules)
+        assertNotNull(swipeMatch)
+        assertEquals(RuleAction.SWIPE_UP, swipeMatch?.rule?.action)
+
+        // 退出广告确认弹窗
+        val leaveBtn = sampleNode(text = "残忍离开", width = 240, height = 90)
+        val closeMatch = matcher.matchNode("com.phoenix.read", leaveBtn, hongguoRules)
+        assertNotNull(closeMatch)
+        assertEquals(RuleAction.CLICK, closeMatch?.rule?.action)
+
+        // 非红果包名不触发专项规则
+        assertNull(matcher.matchNode("com.other.video", wideSwipeHint, hongguoRules))
     }
 }

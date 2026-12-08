@@ -131,7 +131,7 @@ class RulesActivity : AppCompatActivity() {
                 tvRuleName.text = rule.name
                 val scope = if (rule.packageName == "*") "全部应用" else rule.packageName
                 val tag = if (rule.builtIn) "内置" else "自定义"
-                tvRuleMeta.text = "[$tag] 范围：$scope · ${rule.matchType.label}"
+                tvRuleMeta.text = "[$tag] 范围：$scope · ${rule.matchType.label} · ${rule.action.label}"
                 tvRulePattern.text = "匹配：${rule.pattern}"
 
                 switchRuleEnabled.setOnCheckedChangeListener(null)

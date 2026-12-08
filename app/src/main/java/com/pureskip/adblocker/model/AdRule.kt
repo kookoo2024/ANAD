@@ -15,6 +15,16 @@ enum class MatchType(val label: String) {
 }
 
 /**
+ * 规则命中后的执行动作。
+ */
+enum class RuleAction(val label: String) {
+    /** 点击控件（含父容器及坐标点击兜底） */
+    CLICK("点击跳过"),
+    /** 模拟手指向上滑动（适配红果免费短剧等“上滑继续观看”穿插广告） */
+    SWIPE_UP("上滑跳过")
+}
+
+/**
  * 广告跳过/弹窗关闭规则。
  */
 data class AdRule(
@@ -25,5 +35,6 @@ data class AdRule(
     val pattern: String,
     val enabled: Boolean = true,
     val builtIn: Boolean = false,
-    val useGestureFallback: Boolean = true
+    val useGestureFallback: Boolean = true,
+    val action: RuleAction = RuleAction.CLICK
 )

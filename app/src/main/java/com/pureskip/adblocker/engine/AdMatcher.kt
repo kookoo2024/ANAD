@@ -2,6 +2,7 @@ package com.pureskip.adblocker.engine
 
 import com.pureskip.adblocker.model.AdRule
 import com.pureskip.adblocker.model.MatchType
+import com.pureskip.adblocker.model.RuleAction
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -85,6 +86,7 @@ class AdMatcher(
     ): String? {
         val pattern = rule.pattern.trim()
         if (pattern.isEmpty()) return null
+        val checkButtonSize = rule.action == RuleAction.CLICK
 
         return when (rule.matchType) {
             MatchType.VIEW_ID -> {
@@ -98,7 +100,7 @@ class AdMatcher(
             }
 
             MatchType.CONTENT_DESC -> {
-                if (!isReasonableButtonSize(node)) return null
+                if (checkButtonSize && !isReasonableButtonSize(node)) return null
                 if (cleanDesc.isNotEmpty() && cleanDesc.length <= MAX_TEXT_LENGTH && matchesRegex(pattern, cleanDesc)) {
                     cleanDesc
                 } else {
@@ -107,7 +109,7 @@ class AdMatcher(
             }
 
             MatchType.TEXT_REGEX -> {
-                if (!isReasonableButtonSize(node)) return null
+                if (checkButtonSize && !isReasonableButtonSize(node)) return null
                 val candidate = when {
                     cleanText.isNotEmpty() && cleanText.length <= MAX_TEXT_LENGTH && matchesRegex(pattern, cleanText) -> cleanText
                     cleanDesc.isNotEmpty() && cleanDesc.length <= MAX_TEXT_LENGTH && matchesRegex(pattern, cleanDesc) -> cleanDesc
@@ -117,7 +119,7 @@ class AdMatcher(
             }
 
             MatchType.TEXT_CONTAINS -> {
-                if (!isReasonableButtonSize(node)) return null
+                if (checkButtonSize && !isReasonableButtonSize(node)) return null
                 val lowerPattern = pattern.lowercase()
                 when {
                     cleanText.isNotEmpty() && cleanText.length <= MAX_TEXT_LENGTH && cleanText.lowercase().contains(lowerPattern) -> cleanText
