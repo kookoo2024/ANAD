@@ -53,6 +53,8 @@ jobs:
           if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
             echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > app/release-keystore.jks
             echo "SIGNING_KEYSTORE_PATH=$GITHUB_WORKSPACE/app/release-keystore.jks" >> $GITHUB_ENV
+          elif [ -f app/signing/pureskip-release.p12 ]; then
+            echo "使用仓库内置固定签名 app/signing/pureskip-release.p12"
           elif [ "$IS_RELEASE" = "true" ]; then
             echo "::error::未配置签名 Secret（SIGNING_KEYSTORE_BASE64 等），拒绝发布随机签名的安装包，否则手机无法覆盖更新。"
             exit 1

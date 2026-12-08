@@ -10,3 +10,4 @@ captures/
 .cxx/
 *.jks
 *.keystore
+!app/signing/pureskip-release.p12

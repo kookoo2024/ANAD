@@ -19,12 +19,23 @@ android {
 
     signingConfigs {
         val keystorePath = System.getenv("SIGNING_KEYSTORE_PATH")
+        val bundledKeystore = file("signing/pureskip-release.p12")
         if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+            // 优先使用 GitHub Secrets 中配置的私有密钥
             create("release") {
                 storeFile = file(keystorePath)
                 storePassword = System.getenv("SIGNING_STORE_PASSWORD")
                 keyAlias = System.getenv("SIGNING_KEY_ALIAS")
                 keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
+        } else if (bundledKeystore.exists()) {
+            // 仓库内置的固定签名：保证每个版本签名一致，手机可直接覆盖升级
+            create("release") {
+                storeFile = bundledKeystore
+                storeType = "pkcs12"
+                storePassword = "PureSkip2026Sign"
+                keyAlias = "pureskip"
+                keyPassword = "PureSkip2026Sign"
             }
         }
     }
