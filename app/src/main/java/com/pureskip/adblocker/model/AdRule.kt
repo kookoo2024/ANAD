@@ -36,5 +36,7 @@ data class AdRule(
     val enabled: Boolean = true,
     val builtIn: Boolean = false,
     val useGestureFallback: Boolean = true,
-    val action: RuleAction = RuleAction.CLICK
+    val action: RuleAction = RuleAction.CLICK,
+    /** 可选：屏幕上还必须同时出现匹配此正则的文字，规则才生效（防误判） */
+    val requirePattern: String = ""
 )

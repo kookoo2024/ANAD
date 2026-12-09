@@ -46,6 +46,8 @@ class AdSkipAccessibilityService : AccessibilityService() {
         inspectorOverlay = FloatingInspectorOverlay(
             context = this,
             onCaptureRequest = { captureVisibleCandidates() },
+            onCaptureTexts = { captureScreenTexts() },
+            onSwipeUp = { swipeUpNow() },
             onRuleAdded = { pkg ->
                 matcher.clearCooldowns()
                 mainHandler.postDelayed({ scanActiveWindow(pkg, force = true) }, 150L)
@@ -130,27 +132,23 @@ class AdSkipAccessibilityService : AccessibilityService() {
         queue.add(root to 0)
 
         var visited = 0
+        val screenTexts = ArrayList<String>(128)
+        val pending = ArrayList<Triple<AccessibilityNodeInfo, AdRule, String>>()
         try {
             while (queue.isNotEmpty() && visited < MAX_SCAN_NODES) {
                 val (node, depth) = queue.removeFirst()
                 visited++
 
+                node.text?.toString()?.takeIf { it.isNotBlank() }?.let { screenTexts.add(it) }
+                node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { screenTexts.add(it) }
+
                 val matched = evaluateNode(node, activePkg, rules, screenWidth, screenHeight, now)
                 if (matched != null) {
                     val (rule, label) = matched
-                    val executed = when (rule.action) {
-                        RuleAction.CLICK -> performSafeClick(node, rule, screenWidth, screenHeight, nodesToRecycle)
-                        RuleAction.SWIPE_UP -> performSwipeUp(screenWidth, screenHeight)
-                    }
-                    if (executed) {
-                        matcher.markTriggered(activePkg, rule.id, now)
-                        val appName = resolveAppName(activePkg)
-                        RuleRepository.recordSkip(
-                            packageName = activePkg,
-                            appName = appName,
-                            ruleName = rule.name,
-                            matchedText = label
-                        )
+                    if (rule.requirePattern.isNotBlank()) {
+                        // 需要屏幕上同时出现其他特征，扫描完再判断
+                        pending.add(Triple(node, rule, label))
+                    } else if (execute(node, rule, label, activePkg, screenWidth, screenHeight, now, nodesToRecycle)) {
                         return
                     }
                 }
@@ -164,6 +162,13 @@ class AdSkipAccessibilityService : AccessibilityService() {
                     }
                 }
             }
+            for ((node, rule, label) in pending) {
+                if (matcher.screenSatisfies(rule, screenTexts) &&
+                    execute(node, rule, label, activePkg, screenWidth, screenHeight, now, nodesToRecycle)
+                ) {
+                    return
+                }
+            }
         } finally {
             nodesToRecycle.forEach { child ->
                 runCatching {
@@ -172,6 +177,69 @@ class AdSkipAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    private fun execute(
+        node: AccessibilityNodeInfo,
+        rule: AdRule,
+        label: String,
+        activePkg: String,
+        screenWidth: Int,
+        screenHeight: Int,
+        now: Long,
+        recyclePool: MutableList<AccessibilityNodeInfo>
+    ): Boolean {
+        val executed = when (rule.action) {
+            RuleAction.CLICK -> performSafeClick(node, rule, screenWidth, screenHeight, recyclePool)
+            RuleAction.SWIPE_UP -> performSwipeUp(screenWidth, screenHeight)
+        }
+        if (executed) {
+            matcher.markTriggered(activePkg, rule.id, now)
+            RuleRepository.recordSkip(
+                packageName = activePkg,
+                appName = resolveAppName(activePkg),
+                ruleName = rule.name,
+                matchedText = label
+            )
+        }
+        return executed
+    }
+
+    /** 悬浮球「这是广告」：立即上滑一次。 */
+    fun swipeUpNow(): Boolean {
+        val m = resources.displayMetrics
+        return performSwipeUp(m.widthPixels, m.heightPixels)
+    }
+
+    /** 抓取当前页面全部可见文字（含长标题），供「学会这个广告」使用。 */
+    private fun captureScreenTexts(): Pair<String, List<String>> {
+        val root = rootInActiveWindow ?: return "" to emptyList()
+        val pkg = root.packageName?.toString()?.trim().orEmpty()
+        if (pkg.isEmpty() || pkg == packageName) return "" to emptyList()
+        val out = ArrayList<String>()
+        val pool = ArrayList<AccessibilityNodeInfo>()
+        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        queue.add(root to 0)
+        var visited = 0
+        try {
+            while (queue.isNotEmpty() && visited < MAX_SCAN_NODES) {
+                val (node, depth) = queue.removeFirst()
+                visited++
+                if (node.isVisibleToUser) {
+                    node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+                    node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+                }
+                if (depth < MAX_SCAN_DEPTH) {
+                    for (i in 0 until node.childCount) {
+                        val c = node.getChild(i) ?: continue
+                        pool.add(c); queue.add(c to (depth + 1))
+                    }
+                }
+            }
+        } finally {
+            pool.forEach { runCatching { @Suppress("DEPRECATION") it.recycle() } }
+        }
+        return pkg to out.distinct()
     }
 
     private fun evaluateNode(

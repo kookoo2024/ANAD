@@ -246,7 +246,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:paddingVertical="8dp"
-                    android:text="显示悬浮抓包球（一键抓取顽固弹窗）"
+                    android:text="显示「求助」悬浮球（遇到没跳过的广告点一下）"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp" />
 

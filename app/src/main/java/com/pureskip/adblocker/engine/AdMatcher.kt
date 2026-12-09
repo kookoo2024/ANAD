@@ -87,6 +87,8 @@ class AdMatcher(
         val pattern = rule.pattern.trim()
         if (pattern.isEmpty()) return null
         val checkButtonSize = rule.action == RuleAction.CLICK
+        // 上滑类规则匹配的是广告标题/标签，允许较长文字
+        val maxLen = if (rule.action == RuleAction.SWIPE_UP) MAX_SWIPE_TEXT_LENGTH else MAX_TEXT_LENGTH
 
         return when (rule.matchType) {
             MatchType.VIEW_ID -> {
@@ -101,7 +103,7 @@ class AdMatcher(
 
             MatchType.CONTENT_DESC -> {
                 if (checkButtonSize && !isReasonableButtonSize(node)) return null
-                if (cleanDesc.isNotEmpty() && cleanDesc.length <= MAX_TEXT_LENGTH && matchesRegex(pattern, cleanDesc)) {
+                if (cleanDesc.isNotEmpty() && cleanDesc.length <= maxLen && matchesRegex(pattern, cleanDesc)) {
                     cleanDesc
                 } else {
                     null
@@ -111,8 +113,8 @@ class AdMatcher(
             MatchType.TEXT_REGEX -> {
                 if (checkButtonSize && !isReasonableButtonSize(node)) return null
                 val candidate = when {
-                    cleanText.isNotEmpty() && cleanText.length <= MAX_TEXT_LENGTH && matchesRegex(pattern, cleanText) -> cleanText
-                    cleanDesc.isNotEmpty() && cleanDesc.length <= MAX_TEXT_LENGTH && matchesRegex(pattern, cleanDesc) -> cleanDesc
+                    cleanText.isNotEmpty() && cleanText.length <= maxLen && matchesRegex(pattern, cleanText) -> cleanText
+                    cleanDesc.isNotEmpty() && cleanDesc.length <= maxLen && matchesRegex(pattern, cleanDesc) -> cleanDesc
                     else -> null
                 }
                 candidate
@@ -122,8 +124,8 @@ class AdMatcher(
                 if (checkButtonSize && !isReasonableButtonSize(node)) return null
                 val lowerPattern = pattern.lowercase()
                 when {
-                    cleanText.isNotEmpty() && cleanText.length <= MAX_TEXT_LENGTH && cleanText.lowercase().contains(lowerPattern) -> cleanText
-                    cleanDesc.isNotEmpty() && cleanDesc.length <= MAX_TEXT_LENGTH && cleanDesc.lowercase().contains(lowerPattern) -> cleanDesc
+                    cleanText.isNotEmpty() && cleanText.length <= maxLen && cleanText.lowercase().contains(lowerPattern) -> cleanText
+                    cleanDesc.isNotEmpty() && cleanDesc.length <= maxLen && cleanDesc.lowercase().contains(lowerPattern) -> cleanDesc
                     else -> null
                 }
             }
@@ -138,6 +140,13 @@ class AdMatcher(
         val widthRatio = node.width.toFloat() / node.screenWidth.toFloat()
         val heightRatio = node.height.toFloat() / node.screenHeight.toFloat()
         return widthRatio <= MAX_WIDTH_RATIO && heightRatio <= MAX_HEIGHT_RATIO
+    }
+
+    /** 判断屏幕上的任一文字是否满足规则的附加条件。 */
+    fun screenSatisfies(rule: AdRule, screenTexts: Collection<String>): Boolean {
+        val req = rule.requirePattern.trim()
+        if (req.isEmpty()) return true
+        return screenTexts.any { matchesRegex(req, normalize(it)) }
     }
 
     private fun matchesRegex(pattern: String, input: String): Boolean {
@@ -157,6 +166,7 @@ class AdMatcher(
     companion object {
         const val DEFAULT_COOLDOWN_MS = 1200L
         const val MAX_TEXT_LENGTH = 18
+        const val MAX_SWIPE_TEXT_LENGTH = 60
         const val MAX_WIDTH_RATIO = 0.65f
         const val MAX_HEIGHT_RATIO = 0.25f
     }

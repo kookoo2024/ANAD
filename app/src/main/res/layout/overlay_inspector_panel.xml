@@ -45,23 +45,25 @@
             android:background="@color/bg_subtle"
             android:paddingHorizontal="12dp"
             android:paddingVertical="6dp"
-            android:text="收起"
+            android:text="取消"
             android:textColor="@color/text_primary"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
     <TextView
+        android:id="@+id/tvInspectorHint"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:text="点击下方任意控件，即可直接添加为当前应用的自动跳过规则："
+        android:text=""
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 
     <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="260dp"
+        android:layout_height="wrap_content"
+        android:maxHeight="320dp"
         android:layout_marginTop="8dp"
         android:fadeScrollbars="false">
 

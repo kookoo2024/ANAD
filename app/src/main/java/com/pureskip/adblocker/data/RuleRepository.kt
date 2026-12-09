@@ -35,7 +35,7 @@ object RuleRepository {
     private const val KEY_UPDATE_MIRROR = "update_mirror_prefix"
     private const val KEY_BUILTIN_VERSION = "builtin_rules_version"
 
-    private const val BUILTIN_RULES_VERSION = 4
+    private const val BUILTIN_RULES_VERSION = 5
     private const val MAX_LOG_SIZE = 100
 
     private lateinit var prefs: SharedPreferences
@@ -140,7 +140,8 @@ object RuleRepository {
         name: String,
         packageName: String,
         matchType: MatchType,
-        pattern: String
+        pattern: String,
+        action: RuleAction = RuleAction.CLICK
     ): AdRule {
         val rule = AdRule(
             id = "user_${UUID.randomUUID().toString().take(8)}",
@@ -150,7 +151,8 @@ object RuleRepository {
             pattern = pattern.trim(),
             enabled = true,
             builtIn = false,
-            useGestureFallback = true
+            useGestureFallback = true,
+            action = action
         )
         addOrUpdateRule(rule)
         return rule
@@ -286,7 +288,8 @@ object RuleRepository {
                         enabled = obj.optBoolean("enabled", true),
                         builtIn = obj.optBoolean("builtIn", false),
                         useGestureFallback = obj.optBoolean("useGestureFallback", true),
-                        action = action
+                        action = action,
+                        requirePattern = obj.optString("requirePattern", "")
                     )
                 )
             }
@@ -333,6 +336,7 @@ object RuleRepository {
                     put("builtIn", rule.builtIn)
                     put("useGestureFallback", rule.useGestureFallback)
                     put("action", rule.action.name)
+                    put("requirePattern", rule.requirePattern)
                 }
             )
         }
@@ -399,6 +403,9 @@ object RuleRepository {
     /**
      * 内置规则：涵盖开屏倒计时跳过与刷视频常见广告/打扰弹窗关闭。
      */
+    /** 「广告」标签，或以「广告」开头的广告标题（如「广告 【高中英语语法】…」） */
+    const val HONGGUO_FEED_AD_TAG = "^广告([\\s·|丨:：【\\[(（].*)?$"
+
     fun defaultBuiltInRules(): List<AdRule> = listOf(
         // 红果免费短剧（com.phoenix.read）专项规则
         AdRule(
@@ -437,6 +444,27 @@ object RuleRepository {
             enabled = true,
             builtIn = true,
             action = RuleAction.SWIPE_UP
+        ),
+        AdRule(
+            id = "builtin_hongguo_feed_ad_tag",
+            name = "红果免费短剧 · 推荐页视频广告（带「广告」标记）",
+            packageName = "com.phoenix.read",
+            matchType = MatchType.TEXT_REGEX,
+            pattern = HONGGUO_FEED_AD_TAG,
+            enabled = true,
+            builtIn = true,
+            action = RuleAction.SWIPE_UP
+        ),
+        AdRule(
+            id = "builtin_hongguo_feed_ad_cta",
+            name = "红果免费短剧 · 推荐页广告按钮（查看详情/立即下载）",
+            packageName = "com.phoenix.read",
+            matchType = MatchType.TEXT_REGEX,
+            pattern = "^(查看详情|了解详情|立即下载|免费下载|去看看|去逛逛|立即购买|立即领取|立即咨询|打开看看)$",
+            enabled = true,
+            builtIn = true,
+            action = RuleAction.SWIPE_UP,
+            requirePattern = HONGGUO_FEED_AD_TAG
         ),
         // 通用开屏与常用视频应用规则
         AdRule(

@@ -16,7 +16,11 @@ import android.widget.TextView
 import android.widget.Toast
 import com.pureskip.adblocker.R
 import com.pureskip.adblocker.data.RuleRepository
+import com.pureskip.adblocker.engine.AdLearner
 import com.pureskip.adblocker.model.MatchType
+import com.pureskip.adblocker.model.RuleAction
+import android.os.Handler
+import android.os.Looper
 import com.pureskip.adblocker.model.NodeSnapshot
 import kotlin.math.abs
 
@@ -26,6 +30,8 @@ import kotlin.math.abs
 class FloatingInspectorOverlay(
     private val context: Context,
     private val onCaptureRequest: () -> List<NodeSnapshot>,
+    private val onCaptureTexts: () -> Pair<String, List<String>>,
+    private val onSwipeUp: () -> Boolean,
     private val onRuleAdded: (packageName: String) -> Unit
 ) {
 
@@ -49,7 +55,7 @@ class FloatingInspectorOverlay(
             setBackgroundResource(R.drawable.bg_floating_fab)
             setPadding(padPx, padPx, padPx, padPx)
             elevation = 8 * density
-            contentDescription = "抓取广告按钮"
+            contentDescription = "遇到没跳过的广告，点我"
         }
 
         val params = WindowManager.LayoutParams(
@@ -129,46 +135,106 @@ class FloatingInspectorOverlay(
         }
     }
 
+    private val handler = Handler(Looper.getMainLooper())
+
     private fun togglePanel() {
         if (panelView != null) {
             dismissPanel()
             return
         }
-        val snapshots = onCaptureRequest()
-        if (snapshots.isEmpty()) {
-            Toast.makeText(context, "未检测到可用的界面控件（可能当前在白名单应用中）", Toast.LENGTH_SHORT).show()
-            return
-        }
-        showPanel(snapshots)
+        showMenuPanel()
     }
 
-    private fun showPanel(snapshots: List<NodeSnapshot>) {
-        val root = LayoutInflater.from(themedContext).inflate(R.layout.overlay_inspector_panel, null)
-        val pkgName = snapshots.first().packageName
-        root.findViewById<TextView>(R.id.tvInspectorPkg).text = "当前应用：$pkgName（共 ${snapshots.size} 项）"
-        root.findViewById<View>(R.id.btnClosePanel).setOnClickListener { dismissPanel() }
+    /** 第一层：两个大按钮，用大白话问用户发生了什么。 */
+    private fun showMenuPanel() {
+        val (root, container) = inflatePanel(
+            title = "这一页没跳过？",
+            hint = "选一个最像的情况，剩下的交给我："
+        )
+        addItem(container, "📺  这是广告，帮我划走", "以后再遇到同样的广告，会自动上滑跳过") {
+            dismissPanel()
+            learnAndSwipe()
+        }
+        addItem(container, "✖  有「跳过 / 关闭」按钮，帮我点", "下一步选出那个按钮，以后自动点它") {
+            dismissPanel()
+            showButtonPanel()
+        }
+        attachPanel(root)
+    }
 
-        val container = root.findViewById<LinearLayout>(R.id.containerNodes)
-        val inflater = LayoutInflater.from(themedContext)
+    private fun learnAndSwipe() {
+        val (pkg, texts) = onCaptureTexts()
+        if (pkg.isEmpty()) {
+            toast("当前页面不能操作（可能在白名单应用里）")
+            return
+        }
+        val learned = AdLearner.learn(texts)
+        handler.postDelayed({ onSwipeUp() }, 200L)
+        if (learned == null) {
+            toast("已帮你划走。这个广告没有文字标记，暂时学不会，可截图发给开发者")
+            return
+        }
+        val exists = RuleRepository.getRules().any {
+            it.enabled && (it.packageName == pkg || it.packageName == "*") && it.pattern == learned.pattern
+        }
+        if (!exists) {
+            RuleRepository.createUserRule(
+                name = "${appLabel(pkg)} · 自动划走「${learned.shownText}」",
+                packageName = pkg,
+                matchType = MatchType.TEXT_REGEX,
+                pattern = learned.pattern,
+                action = RuleAction.SWIPE_UP
+            )
+        }
+        toast("学会了！以后看到「${learned.shownText}」会自动划走")
+        onRuleAdded(pkg)
+    }
 
+    /** 第二层：只列出看得懂的按钮，用位置描述无文字按钮。 */
+    private fun showButtonPanel() {
+        val snapshots = onCaptureRequest()
+            .filter { it.text.length in 1..10 || it.contentDescription.length in 1..10 || (it.viewId.isNotEmpty() && it.clickable) }
+            .take(12)
+        if (snapshots.isEmpty()) {
+            toast("这一页没找到按钮，试试「这是广告，帮我划走」")
+            return
+        }
+        val (root, container) = inflatePanel(
+            title = "点一下要自动按的按钮",
+            hint = "以后在这个应用里出现它，就会自动帮你点："
+        )
         snapshots.forEach { snap ->
-            val itemView = inflater.inflate(R.layout.item_inspector_node, container, false)
-            val primary = buildPrimaryLabel(snap)
-            val secondary = buildString {
-                if (snap.viewId.isNotEmpty()) append("ID: ${snap.viewId}\n")
-                append("类名: ${snap.className.substringAfterLast('.')} · 区域: ${snap.boundsSummary}")
-                if (snap.clickable) append(" · 可点击")
+            val label = when {
+                snap.text.isNotEmpty() && snap.text.length <= 10 -> "「${snap.text}」"
+                snap.contentDescription.isNotEmpty() && snap.contentDescription.length <= 10 -> "「${snap.contentDescription}」"
+                else -> "没有文字的小按钮"
             }
-
-            itemView.findViewById<TextView>(R.id.tvNodePrimary).text = primary
-            itemView.findViewById<TextView>(R.id.tvNodeSecondary).text = secondary
-            itemView.setOnClickListener {
+            addItem(container, label, "位置：${positionWords(snap.boundsSummary)}") {
                 addRuleFromSnapshot(snap)
                 dismissPanel()
             }
-            container.addView(itemView)
         }
+        attachPanel(root)
+    }
 
+    private fun inflatePanel(title: String, hint: String): Pair<View, LinearLayout> {
+        val root = LayoutInflater.from(themedContext).inflate(R.layout.overlay_inspector_panel, null)
+        root.findViewById<TextView>(R.id.tvInspectorTitle).text = title
+        root.findViewById<TextView>(R.id.tvInspectorPkg).visibility = View.GONE
+        root.findViewById<TextView>(R.id.tvInspectorHint).text = hint
+        root.findViewById<View>(R.id.btnClosePanel).setOnClickListener { dismissPanel() }
+        return root to root.findViewById(R.id.containerNodes)
+    }
+
+    private fun addItem(container: LinearLayout, primary: String, secondary: String, onClick: () -> Unit) {
+        val item = LayoutInflater.from(themedContext).inflate(R.layout.item_inspector_node, container, false)
+        item.findViewById<TextView>(R.id.tvNodePrimary).text = primary
+        item.findViewById<TextView>(R.id.tvNodeSecondary).text = secondary
+        item.setOnClickListener { onClick() }
+        container.addView(item)
+    }
+
+    private fun attachPanel(root: View) {
         val density = context.resources.displayMetrics.density
         val width = (context.resources.displayMetrics.widthPixels * 0.9f).toInt()
         val params = WindowManager.LayoutParams(
@@ -181,11 +247,44 @@ class FloatingInspectorOverlay(
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             y = (28 * density).toInt()
         }
-
         runCatching {
             windowManager.addView(root, params)
             panelView = root
         }
+    }
+
+    /** 把 "left,top (wxh)" 转成「右上角」这类说法。 */
+    private fun positionWords(bounds: String): String {
+        val nums = Regex("-?\\d+").findAll(bounds).map { it.value.toInt() }.toList()
+        if (nums.size < 4) return "屏幕上"
+        val cx = nums[0] + nums[2] / 2f
+        val cy = nums[1] + nums[3] / 2f
+        val dm = context.resources.displayMetrics
+        val v = when {
+            cy < dm.heightPixels / 3f -> "上"
+            cy > dm.heightPixels * 2 / 3f -> "下"
+            else -> "中"
+        }
+        val h = when {
+            cx < dm.widthPixels / 3f -> "左"
+            cx > dm.widthPixels * 2 / 3f -> "右"
+            else -> "中"
+        }
+        return when {
+            v == "中" && h == "中" -> "屏幕中间"
+            h == "中" -> "屏幕${v}方中间"
+            v == "中" -> "屏幕${h}侧"
+            else -> "${h}${v}角"
+        }
+    }
+
+    private fun appLabel(pkg: String): String = runCatching {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg.substringAfterLast('.'))
+
+    private fun toast(msg: String) {
+        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
     }
 
     private fun dismissPanel() {
@@ -193,15 +292,6 @@ class FloatingInspectorOverlay(
             runCatching { windowManager.removeViewImmediate(view) }
         }
         panelView = null
-    }
-
-    private fun buildPrimaryLabel(snap: NodeSnapshot): String {
-        return when {
-            snap.text.isNotEmpty() -> "文字：${snap.text}"
-            snap.contentDescription.isNotEmpty() -> "描述：${snap.contentDescription}"
-            snap.viewId.isNotEmpty() -> "控件 ID：${snap.viewId.substringAfterLast('/')}"
-            else -> snap.className.substringAfterLast('.')
-        }
     }
 
     private fun addRuleFromSnapshot(snap: NodeSnapshot) {
@@ -225,14 +315,13 @@ class FloatingInspectorOverlay(
             }
         }
 
-        val appSuffix = snap.packageName.substringAfterLast('.')
         RuleRepository.createUserRule(
-            name = "$appSuffix · $ruleLabel",
+            name = "${appLabel(snap.packageName)} · 自动点${if (snap.text.isNotEmpty()) "「${snap.text}」" else "关闭按钮"}",
             packageName = snap.packageName,
             matchType = matchType,
             pattern = pattern
         )
-        Toast.makeText(context, "已添加精准拦截规则，正在自动跳过", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "记住了！以后会自动帮你点这个按钮", Toast.LENGTH_SHORT).show()
         onRuleAdded(snap.packageName)
     }
 }
