@@ -48,7 +48,8 @@ class RulesActivity : AppCompatActivity() {
         binding.rvRules.layoutManager = LinearLayoutManager(this)
         binding.rvRules.adapter = adapter
 
-        binding.btnAddRule.setOnClickListener { showAddRuleDialog() }
+        binding.btnAddRule.setOnClickListener { QuickRuleDialog.show(this) { refreshList() } }
+        binding.btnAddRule.setOnLongClickListener { showAddRuleDialog(); true }
         binding.btnResetRules.setOnClickListener {
             MaterialAlertDialogBuilder(this)
                 .setTitle("恢复内置规则")

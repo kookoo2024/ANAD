@@ -103,6 +103,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, LogsActivity::class.java))
         }
 
+        binding.rowQuickRule.setOnClickListener { QuickRuleDialog.show(this) }
         binding.rowRules.setOnClickListener {
             startActivity(Intent(this, RulesActivity::class.java))
         }
